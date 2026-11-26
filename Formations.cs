@@ -8,7 +8,7 @@ using Silica.AI;
 using SilicaAdminMod;
 using UnityEngine;
 
-[assembly: MelonInfo(typeof(Si_Formation.Formations), "Si_Formation", "3.18.0", "Local")]
+[assembly: MelonInfo(typeof(Si_Formation.Formations), "Si_Formation", "3.20.0", "Local")]
 [assembly: MelonGame("Bohemia Interactive", "Silica")]
 [assembly: MelonOptionalDependencies("Admin Mod")]
 namespace Si_Formation
@@ -17,13 +17,13 @@ namespace Si_Formation
     {
         private sealed class Settings
         {
-            internal int Spacing=DefaultSpacing, DragSpacing=DefaultDragSpacing, Rally=DefaultRally, SizeInfluence=DefaultSizeInfluence, AlienSpread=DefaultAlienSpread, FpsSpacing=DefaultFpsSpacing, FpsDistance=DefaultFpsDistance, FpsAllowance=DefaultFpsAllowance;
+            internal int Spacing=DefaultSpacing, DragSpacing=DefaultDragSpacing, SizeInfluence=DefaultSizeInfluence, AlienSpread=DefaultAlienSpread, FpsSpacing=DefaultFpsSpacing, FpsDistance=DefaultFpsDistance, FpsAllowance=DefaultFpsAllowance;
             internal int LesserSpawnAirSpacing=DefaultLesserSpawnAirSpacing;
             internal bool MovementFix=DefaultMovementFix;
         }
         private struct MoveState { internal bool Independent; internal LayoutContext Layout; internal CohesionDispatch Cohesion; internal MovementCommandDiagnostics Diagnostics; internal WaypointDispatch Waypoint; }
-        private const int DefaultSpacing=35, DefaultDragSpacing=15, DefaultRally=20, DefaultSizeInfluence=0, DefaultAlienSpread=45, DefaultFpsSpacing=35, DefaultFpsDistance=10, DefaultFpsAllowance=15;
-        private const int DefaultLesserSpawnAirSpacing=50,MaximumLesserSpawnAirSpacing=200;
+        private const int DefaultSpacing=33, DefaultDragSpacing=15, DefaultSizeInfluence=0, DefaultAlienSpread=20, DefaultFpsSpacing=35, DefaultFpsDistance=10, DefaultFpsAllowance=15;
+        private const int DefaultLesserSpawnAirSpacing=30,MaximumLesserSpawnAirSpacing=200;
         private const bool DefaultMovementFix=true;
         private const bool DefaultDestinationLocalCohesion=true;
         private const float DefaultHumanWaypointWait=5,DefaultAlienWaypointWait=7,DefaultAlienCombatWait=10;
@@ -37,12 +37,13 @@ namespace Si_Formation
         {
             try
             {
-                foreach(string name in new[]{"formation","formationspace","dragspace","rallyspace","scout","movementfix","pathshortcut","sizeinfluence","alienspread","lesserspawnairspace","fpsspace","fpsdistance","fpsallowance","groupcohesion","cohesion","aliengroupcohesion","aliencohesion","cohesiondebug","travelcoverdisabler","destinationcohesion","waypointwait"})
+                foreach(string name in new[]{"formation","formationspace","dragspace","scout","movementfix","pathshortcut","sizeinfluence","alienspread","lesserspawnairspace","fpsspace","fpsdistance","fpsallowance","groupcohesion","cohesion","aliengroupcohesion","aliencohesion","cohesiondebug","travelcoverdisabler","destinationcohesion","waypointwait"})
                     if(PlayerMethods.FindPlayerCommandFromString(name)!=null||AdminMethods.FindAdminCommandFromString(name)!=null)
                         throw new InvalidOperationException("Command already registered: "+name+". Remove the old formation mod.");
                 LoadServerSettings();
                 LoadTravelCoverSettings();
                 LoadCohesionSettings();
+                InstallAlienPlacement();
                 InstallCommanderSquadProtection();
                 HarmonyInstance.Patch(AccessTools.Method(typeof(StrategyMode),"PerformMoveAttack"),
                     prefix:new HarmonyMethod(typeof(Formations),nameof(BeginMove)){priority=HarmonyLib.Priority.First},
@@ -63,7 +64,6 @@ namespace Si_Formation
                 PlayerMethods.RegisterPlayerCommand("scout",FormationCommand,true);
                 AdminMethods.RegisterAdminCommand("formationspace",SpacingCommand,Power.Generic,"Server commander single-click spacing, 0..100%.");
                 AdminMethods.RegisterAdminCommand("dragspace",(p,a)=>TuningCommand(p,a,"dragspace"),Power.Generic,"Server commander click-and-drag spacing, 0..100%.");
-                AdminMethods.RegisterAdminCommand("rallyspace",RallyCommand,Power.Generic,"Server rally spacing, 0..100%.");
                 AdminMethods.RegisterAdminCommand("movementfix",MovementFixCommand,Power.Generic,"Server grouped movement speed fix, on|off|status.");
                 AdminMethods.RegisterAdminCommand("pathshortcut",PathfindingShortcutCommand,Power.Generic,"Native vehicle pathfinding shortcut pass, 0..2000 metres or status.");
                 AdminMethods.RegisterAdminCommand("destinationcohesion",DestinationCohesionCommand,Power.Generic,
@@ -147,7 +147,7 @@ namespace Si_Formation
             var ground=units.Where(u=>!IsFormationAir(u)).ToList();
             var facing=ground.Count>0?ground:units;
             Vector3 origin=facing.Count==0?worldPosition:FormationOrigin(facing,queueOrder&&!isAttack&&!target);
-            activeLayout=new LayoutContext{Settings=tuning,Team=first.Team,Origin=origin,
+            activeLayout=new LayoutContext{Settings=tuning,Team=first.Team,Origin=origin,GroundedAir=moveSpeed==AgentMoveSpeed.Stealth,
                 Scale=Multiplier(useLine?tuning.DragSpacing:tuning.Spacing)*FactionScale(first.Team,tuning)};
             if(!useLine)
             {
@@ -183,25 +183,24 @@ namespace Si_Formation
             return __exception;
         }
         private static void Reply(Player p,string text){if(p)HelperMethods.SendChatMessageToPlayer(p,"Formations: "+text);}
-        private static void SpacingCommand(Player p,string args)=>Set(p,args,false);
-        private static void RallyCommand(Player p,string args)=>Set(p,args,true);
-        private static void Set(Player p,string args,bool rally)
+        private static void SpacingCommand(Player p,string args)=>Set(p,args);
+        private static void Set(Player p,string args)
         {
             if(!p||!ready||!Game.GetIsServer())return;
             string text=(args??"").Trim();
             int split=text.IndexOfAny(new[]{' ','\t'});
             string value=split<0?"":text.Substring(split).Trim();
-            var s=ServerSettings;string name=rally?"rallyspace":"formationspace";
+            var s=ServerSettings;string name="formationspace";
             if(value.Length>0&&!value.Equals("status",StringComparison.OrdinalIgnoreCase))
             {
                 if(!DemandAdmin(p))return;
                 if(!int.TryParse(value,NumberStyles.Integer,CultureInfo.InvariantCulture,out int n)||n<0||n>100)
                 {Reply(p,"/"+name+" <0..100> | status");return;}
-                if(rally)s.Rally=n;else s.Spacing=n;
+                s.Spacing=n;
                 if(!SaveSettings(p))return;
             }
-            int percent=rally?s.Rally:s.Spacing;
-            Reply(p,(rally?"Rally":"Single-click formation")+" spacing: "+percent+"% ("+Multiplier(percent).ToString("0.##",CultureInfo.InvariantCulture)+"x vanilla). Applies to new orders/production.");
+            int percent=s.Spacing;
+            Reply(p,"Single-click formation and rally"+" spacing: "+percent+"% ("+Multiplier(percent).ToString("0.##",CultureInfo.InvariantCulture)+"x vanilla). Applies to new orders/production.");
         }
         public override void OnUpdate()
         {
@@ -213,15 +212,16 @@ namespace Si_Formation
             foreach(var item in Scouts)if(!item.Key.IsCommander||item.Key.Team!=item.Value.ScoutTeam)item.Value.ScoutArmed=false;
             TickWaypointState();
             if(!ServerEnabled)return;
+            TickAirHeights();
             TickRally();
             TickFps();
             TickCohesion();
         }
         public override void OnSceneWasUnloaded(int buildIndex,string sceneName)
-        {ClearWaypointState();ClearMovementDiagnostics();ClearCohesionState("scene unload");CohesionGroups.Clear();ClearRallyState();ClearFpsStates();foreach(var settings in Scouts.Values)settings.ScoutArmed=false;}
+        {ClearWaypointState();ClearMovementDiagnostics();ClearCohesionState("scene unload");CohesionGroups.Clear();ClearAirHeights();ClearRallyState();ClearFpsStates();foreach(var settings in Scouts.Values)settings.ScoutArmed=false;}
         public override void OnDeinitializeMelon()
         {
-            ready=false;RefreshPathfindingShortcutDistance(false);ClearWaypointState();ClearMovementDiagnostics();ClearCohesionState("mod unload");CohesionGroups.Clear();RemoveFormationPatches();Scouts.Clear();ClearRallyState();ClearFpsStates();
+            ready=false;RefreshPathfindingShortcutDistance(false);ClearWaypointState();ClearMovementDiagnostics();ClearCohesionState("mod unload");CohesionGroups.Clear();RemoveFormationPatches();Scouts.Clear();ClearAirHeights();ClearRallyState();ClearFpsStates();
             GameEvents.OnGameStarted-=ScoutRoundStarted;GameEvents.OnGameEnded-=ScoutRoundEnded;
         }
     }

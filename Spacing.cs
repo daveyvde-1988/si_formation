@@ -15,8 +15,9 @@ namespace Si_Formation
             internal Settings Settings;
             internal Team Team;
             internal Vector3 Origin;
-            internal float Scale,Pitch;
+            internal float Scale,Pitch; internal bool GroundedAir;
             internal Dictionary<Unit,Vector3> Points=new Dictionary<Unit,Vector3>();
+            internal readonly Dictionary<Unit,float> AirOffsets=new Dictionary<Unit,float>();
             internal readonly HashSet<Unit> RejectedAir=new HashSet<Unit>();
         }
         private static LayoutContext activeLayout;
@@ -47,7 +48,7 @@ namespace Si_Formation
         private static float Pitch(Unit unit,float largest,Settings settings,float scale)
         {
             float radius=Radius(unit),influenced=Mathf.Lerp(radius,largest,settings.SizeInfluence/100f);
-            return Mathf.Max(radius*2+.5f,(influenced+2)*scale);
+            return Mathf.Max(radius*2+.5f,Mathf.Max(radius*2+.5f,(influenced+2)*scale)*AlienCellMultiplier(unit));
         }
         private static Dictionary<Unit,Vector3> GridSlots(List<Unit> source,Vector3 anchor,Vector3 direction,Settings settings,float scale,out float pitch)
         {
@@ -101,7 +102,17 @@ namespace Si_Formation
         private static void ScaleLineSlots(List<Unit> units,Vector3 start,Vector3 end,List<Vector3> slotsOut,ref float spacing,bool __result)
         {
             if(!Active||!Game.GetIsServer()||activeLayout==null)return;
-            if(activeCohesion!=null&&activeCohesion.DestinationLocal&&activeCohesion.LocalPoints!=null)return;
+            if(activeCohesion!=null&&activeCohesion.DestinationLocal&&activeCohesion.LocalPoints!=null)
+            {
+                var alienAir=units.Where(unit=>IsFormationAir(unit)&&IsAlienTeam(unit.Team)).ToList();
+                if(alienAir.Count>0&&__result)
+                {
+                    Vector3 dragAxis=end-start;dragAxis.y=0;
+                    AddAirFormationSlots(alienAir,activeCohesion.LocalPoints,(start+end)*.5f,
+                        Vector3.Cross(dragAxis,Vector3.up),activeLayout.Settings,activeLayout.Scale,dragAxis.magnitude);
+                }
+                return;
+            }
             var context=activeLayout;
             bool separateAir=units.Any(IsFormationAir);
             if(!__result)
@@ -126,13 +137,13 @@ namespace Si_Formation
             var groundSlots=separateAir?units.Select((unit,index)=>new{unit,index}).Where(item=>!IsFormationAir(item.unit)&&item.index<slotsOut.Count)
                 .Select(item=>slotsOut[item.index]).ToList():slotsOut;
             var points=SilicaFormationShared.CommanderLineLayout.Repack(groundUnits,groundSlots,start,end,context.Scale,context.Settings.SizeInfluence,
-                (unit,desired)=>FormationEligible(unit)&&TerrainProjection.TryProject(unit,desired,out var point)?(Vector3?)point:null,out var pitch,separateAir);
+                (unit,desired)=>FormationEligible(unit)&&TerrainProjection.TryProject(unit,desired,out var point)?(Vector3?)point:null,out var pitch,separateAir,AlienCellMultiplier);
             foreach(var item in points)context.Points[item.Key]=item.Value;
             if(separateAir)
             {
                 Vector3 axis=end-start;axis.y=0;
                 var aircraft=units.Where(IsFormationAir).ToList();
-                AddAirFormationSlots(aircraft,context.Points,(start+end)*.5f,Vector3.Cross(axis,Vector3.up),context.Settings,context.Scale);
+                AddAirFormationSlots(aircraft,context.Points,(start+end)*.5f,Vector3.Cross(axis,Vector3.up),context.Settings,context.Scale,axis.magnitude);
                 // BuildSlots sorted this native list. Preserve that list and its count;
                 // only replace matching indices so native dispatch still orders every unit.
                 for(int i=0;i<units.Count&&i<slotsOut.Count;i++)

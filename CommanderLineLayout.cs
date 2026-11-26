@@ -10,7 +10,7 @@ namespace SilicaFormationShared
         internal static float Multiplier(int percent)=>percent<=30?1+percent/15f:3+(percent-30)/10f;
 
         internal static Dictionary<Unit,Vector3> Repack(List<Unit> units,List<Vector3> slots,Vector3 start,Vector3 end,
-            float scale,int influence,Func<Unit,Vector3,Vector3?> project,out float pitch,bool force=false)
+            float scale,int influence,Func<Unit,Vector3,Vector3?> project,out float pitch,bool force=false,Func<Unit,float> cellScale=null)
         {
             var points=new Dictionary<Unit,Vector3>();pitch=0;
             int count=Math.Min(units.Count,slots.Count);
@@ -36,6 +36,9 @@ namespace SilicaFormationShared
                     float diameter=Mathf.Max(.5f,units[i].PhysicalRadius)*2+.5f;
                     widths[i]=Mathf.Max(diameter,Mathf.Max(bounds.x+.5f,(Mathf.Lerp(Mathf.Max(1,bounds.x),Mathf.Max(1,largestWidth),effect)+4)*scale));
                     depths[i]=Mathf.Max(diameter,Mathf.Max(bounds.z+.5f,(Mathf.Lerp(Mathf.Max(1,bounds.z),Mathf.Max(1,largestDepth),effect)+4)*scale));
+                    float unitScale=cellScale?.Invoke(units[i])??1;
+                    widths[i]=Mathf.Max(diameter,Mathf.Max(bounds.x+.5f,widths[i]*unitScale));
+                    depths[i]=Mathf.Max(diameter,Mathf.Max(bounds.z+.5f,depths[i]*unitScale));
                     totalPitch+=widths[i];rowWidth+=widths[i];rowCount++;
                     if(rowCount==columns||i==last-1)
                     {minimumWidth=Mathf.Max(minimumWidth,rowWidth);rowWidth=0;rowCount=0;}

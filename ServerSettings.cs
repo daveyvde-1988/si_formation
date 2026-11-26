@@ -55,7 +55,6 @@ namespace Si_Formation
             ServerSettings.MovementFix=movementFixPreference.Value;
             ServerSettings.Spacing=LoadTuning("Spacing",DefaultSpacing,0,"Commander single-click spacing percentage: 0=baseline, 30=3x, 100=10x.");
             ServerSettings.DragSpacing=LoadTuning("DragSpacing",DefaultDragSpacing,0,"Commander click-and-drag spacing percentage: 0=compact baseline, 30=3x, 100=10x. Drag length sets frontage; physical clearance is retained.");
-            ServerSettings.Rally=LoadTuning("Rally",DefaultRally,0,"Production rally spacing percentage: 0=baseline, 30=3x, 100=10x; physical clearance is retained.");
             ServerSettings.SizeInfluence=LoadTuning("SizeInfluence",DefaultSizeInfluence,0,"Large-unit footprint influence, 0..100 percent.");
             ServerSettings.AlienSpread=LoadTuning("AlienSpread",DefaultAlienSpread,0,"Alien spacing scale, 0..100 percent; physical clearance is retained.");
             lesserSpawnAirSpacingPreference=serverPreferences.CreateEntry("LesserSpawnAirSpacing",DefaultLesserSpawnAirSpacing,
@@ -99,7 +98,6 @@ namespace Si_Formation
             alienCombatWaitPreference.Value=AlienCombatWait;
             tuningPreferences["Spacing"].Value=ServerSettings.Spacing;
             tuningPreferences["DragSpacing"].Value=ServerSettings.DragSpacing;
-            tuningPreferences["Rally"].Value=ServerSettings.Rally;
             tuningPreferences["SizeInfluence"].Value=ServerSettings.SizeInfluence;
             tuningPreferences["AlienSpread"].Value=ServerSettings.AlienSpread;
             lesserSpawnAirSpacingPreference.Value=ServerSettings.LesserSpawnAirSpacing;

@@ -35,7 +35,7 @@ namespace Si_Formation
             var pending=Pending.Values.ToArray();
             ClearCohesionState("master disabled");
             ClearWaypointState();
-            ClearFpsStates();ClearRallyState();Scouts.Clear();activeIndependent=false;activeLayout=null;
+            ClearFpsStates();ClearAirHeights();ClearRallyState();Scouts.Clear();activeIndependent=false;activeLayout=null;
             foreach(var ticket in pending)
             {
                 var unit=ticket.Unit;
@@ -50,9 +50,8 @@ namespace Si_Formation
         // handlers supply their own values/formatting; no layout or preference is created.
         private static void FormationStatus(Player p)
         {
-            Reply(p,"Si_Formation 3.18.0; server-wide configuration; enabled "+(ServerEnabled?"ON":"OFF")+"; effective "+(Active?"ON":"OFF")+".");
+            Reply(p,"Si_Formation 3.20.0; server-wide configuration; enabled "+(ServerEnabled?"ON":"OFF")+"; effective "+(Active?"ON":"OFF")+".");
             SpacingCommand(p,"/formationspace status");
-            RallyCommand(p,"/rallyspace status");
             foreach(string command in new[]{"dragspace","sizeinfluence","alienspread","fpsspace","fpsdistance","fpsallowance"})
                 TuningCommand(p,"/"+command+" status",command);
             LesserSpawnAirSpacingCommand(p,"/lesserspawnairspace status");
@@ -86,14 +85,15 @@ namespace Si_Formation
             AddSwitch(commands,"!travelcoverdisabler","Travel cover preference disabler",TravelCoverPreferenceDisabler,"ON disables human infantry travel-waypoint cover preference. Combat cover behavior remains native.",SwitchGroup);
             AddSwitch(commands,"!destinationcohesion","Nearby destination cohesion",DestinationLocalCohesionEnabled,
                 "Enable the nearby-destination fallback for scattered or oversized selections, for both factions. Uses each faction's Destination arrival radius (600m by default). ON by default; compact-group cohesion remains independent.",SwitchGroup);
-            AddSlider(commands,"formationspace","Formation spacing (single click)",ServerSettings.Spacing,DefaultSpacing,"Commander formations: spacing for new single-click orders. 0% = baseline; 30% = 3x; 100% = 10x.");
+            AddSlider(commands,"formationspace","Formation spacing (single click)",ServerSettings.Spacing,DefaultSpacing,"Spacing for new single-click orders and individual production rally parking. 0% = baseline; 30% = 3x; 100% = 10x.");
             AddSlider(commands,"dragspace","Formation spacing (click and drag)",ServerSettings.DragSpacing,DefaultDragSpacing,"Packing gaps for new dragged formations. 0% = compact baseline; 30% = 3x; 100% = 10x. Drag length sets frontage. Physical clearance is retained.");
             AddSlider(commands,"sizeinfluence","Large-unit influence",ServerSettings.SizeInfluence,DefaultSizeInfluence,"Commander and FPS formations: 0% uses each unit's footprint; 100% fully applies the largest footprint.");
             AddSlider(commands,"fpsspace","FPS unit spacing",ServerSettings.FpsSpacing,DefaultFpsSpacing,"FPS formations: trailing column, stopped fan and destination grid spacing.",group:FpsGroup);
             AddSlider(commands,"fpsdistance","FPS distance to player",ServerSettings.FpsDistance,DefaultFpsDistance,"FPS formations: 10% = 1.667x (5m + player radius); 30% = 3x; 100% = 10x. Physical clearance is retained.",group:FpsGroup);
             AddSlider(commands,"fpsallowance","FPS movement allowance",ServerSettings.FpsAllowance,DefaultFpsAllowance,"FPS formations: player displacement before repositioning; convoy threshold is twice this distance, minimum 10m.",1,"m",FpsGroup);
-            AddSlider(commands,"rallyspace","Rally spacing",ServerSettings.Rally,DefaultRally,"Commander formations: parking spacing for newly produced units; physical clearance is retained.",group:RallyGroup);
             AddCohesionMenu(commands);
+            AddSlider(commands,"crabspace","Alien: Crab and Horned Crab spacing",CrabSpacing,DefaultCrabSpacing,"Percent of usual commander spacing. Physical clearance retained.",10,"%",AlienPlacementGroup,400);
+            AddSlider(commands,"shockerspace","Alien: Shocker spacing",ShockerSpacing,DefaultShockerSpacing,"Percent of usual commander spacing. Physical clearance retained.",10,"%",AlienPlacementGroup,400);
             AddWaypointWaitSlider(commands,"human","Human overdue checkpoint wait",HumanWaypointWait,DefaultHumanWaypointWait,
                 "Seconds the Human group waits after its shared ETA expires.");
             AddWaypointWaitSlider(commands,"alien","Alien overdue checkpoint wait",AlienWaypointWait,DefaultAlienWaypointWait,

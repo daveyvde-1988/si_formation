@@ -31,9 +31,11 @@ namespace Si_Formation
         }
 
         private static void AddAirFormationSlots(List<Unit> aircraft,Dictionary<Unit,Vector3> points,Vector3 anchor,
-            Vector3 forward,Settings settings,float scale)
+            Vector3 forward,Settings settings,float scale,float dragWidth=0)
         {
             if(aircraft.Count==0)return;
+            if(IsAlienTeam(aircraft[0].Team)&&activeLayout!=null&&!activeLayout.GroundedAir)
+            {AddAlienAirSlots(aircraft,points,anchor,forward,settings,scale,dragWidth);return;}
             forward.y=0;if(forward.sqrMagnitude<.001f)forward=Vector3.forward;forward.Normalize();
             Vector3 right=Vector3.Cross(Vector3.up,forward);
             var ground=points.Where(item=>item.Key&&!IsFormationAir(item.Key)).ToArray();
@@ -114,6 +116,51 @@ namespace Si_Formation
                     StoreAirFormationSlot(row[i],desired,points,accepted,airAnchor,forward,right,
                         ground.Length>0,false,largeMinX,largeMaxX);
                 }
+            }
+        }
+        private static void AddAlienAirSlots(List<Unit> aircraft,Dictionary<Unit,Vector3> points,Vector3 anchor,
+            Vector3 forward,Settings settings,float scale,float dragWidth)
+        {
+            forward.y=0;if(forward.sqrMagnitude<.001f)forward=Vector3.forward;forward.Normalize();
+            Vector3 right=Vector3.Cross(Vector3.up,forward);
+            var ground=points.Where(item=>item.Key&&!IsFormationAir(item.Key)).ToArray();
+            if(ground.Length>0)anchor+=forward*(ground.Min(item=>Vector3.Dot(item.Value-anchor,forward)-Radius(item.Key))-50);
+            var accepted=new List<KeyValuePair<Unit,Vector3>>();
+            float rear=0;
+            foreach(bool large in new[]{false,true})
+            {
+                var units=aircraft.Where(unit=>FormationEligible(unit)&&SeparateLargeFlyer(unit)==large)
+                    .OrderBy(unit=>Vector3.Dot(unit.transform.position,right)).ToList();
+                if(units.Count==0)continue;
+                float largest=units.Max(Radius);
+                float width=units.Max(unit=>AirCellSize(unit,largest,settings,scale,true));
+                float depth=units.Max(unit=>AirCellSize(unit,largest,settings,scale,false));
+                float height=units.Max(unit=>Mathf.Max(Radius(unit)*2+1,unit.PhysicalBounds.size.y+1));
+                bool drag=dragWidth>=2;
+                int columns=drag?Mathf.Clamp(Mathf.FloorToInt(dragWidth/width)+1,Mathf.Min(2,units.Count),units.Count):
+                    Mathf.Clamp(Mathf.CeilToInt(Mathf.Pow(units.Count,1f/3)),1,units.Count);
+                int rows=drag?1:Mathf.CeilToInt(Mathf.Sqrt((float)units.Count/columns));
+                float commonHeight=units.Max(unit=>airHeights.TryGetValue(unit,out var state)?state.Original:unit.AIAgent.AgentPathfinding.FlyPreferredHeight);
+                for(int i=0;i<units.Count;i++)
+                {
+                    var unit=units[i];int column=i%columns,row=(i/columns)%rows,layer=i/(columns*rows);
+                    float frontage=drag?Mathf.Max(dragWidth,width*(columns-1)):width*(columns-1);
+                    Vector3 desired=anchor+right*(columns==1?0:Mathf.Lerp(-frontage*.5f,frontage*.5f,(float)column/(columns-1)))-forward*(rear+row*depth);
+                    float original=airHeights.TryGetValue(unit,out var owned)?owned.Original:unit.AIAgent.AgentPathfinding.FlyPreferredHeight;
+                    float offset=commonHeight-original+layer*height;
+                    if(TryAirFormationPoint(unit,desired,out var point)&&(ground.Length==0||Vector3.Dot(point-anchor,forward)<=.1f))
+                    {
+                        Vector3 airborne=point+Vector3.up*(original+offset);
+                        if(accepted.All(other=>(airborne-other.Value).sqrMagnitude>=Mathf.Pow(Radius(unit)+Radius(other.Key)+.5f,2)))
+                        {
+                            points[unit]=point;accepted.Add(new KeyValuePair<Unit,Vector3>(unit,airborne));
+                            if(activeLayout!=null){activeLayout.AirOffsets[unit]=offset;activeLayout.RejectedAir.Remove(unit);}
+                            continue;
+                        }
+                    }
+                    points.Remove(unit);if(activeLayout!=null)activeLayout.RejectedAir.Add(unit);
+                }
+                rear+=rows*depth+largest*2+1;
             }
         }
         private static void StoreAirFormationSlot(Unit unit,Vector3 desired,Dictionary<Unit,Vector3> points,
